@@ -116,7 +116,7 @@
           </svg>
         </button>
       </div>
-      <input type="date" id="day" style="display:none" />
+      <input type="date" id="day" class="day-search" aria-label="Buscar estadísticas por fecha" title="Buscar por fecha" />
     </div>
 
     <div id="error"></div>
@@ -1185,6 +1185,17 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
       });
     }
 
+    const dayInput = document.getElementById("day");
+    if (dayInput) {
+      dayInput.addEventListener("change", () => {
+        const todayStr = getLocalDateString(businessToday());
+        if (!dayInput.value) return;
+        if (dayInput.value > todayStr) dayInput.value = todayStr;
+        updateDayLabel();
+        loadData();
+      });
+    }
+
     let autoRefreshEnabled = false;
     let autoRefreshInterval = null;
 
@@ -1666,7 +1677,9 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
 
 
     document.addEventListener("DOMContentLoaded", () => {
-      document.getElementById("day").value = getLocalDateString(businessToday());
+      const dayInput = document.getElementById("day");
+      dayInput.max = getLocalDateString(businessToday());
+      dayInput.value = dayInput.max;
       updateDayLabel();
       loadData();
       setAutoRefreshState(false);
@@ -1717,6 +1730,144 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
         .replaceAll("'", "&#39;");
     }
 
+    function normalizeProductKey(value) {
+      return String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+    }
+
+    function getGroupedProductFamily(name) {
+      const normalized = normalizeProductKey(name);
+      if (normalized.includes("smoothie")) return "Smoothie";
+      if (normalized.includes("milkshake") || normalized.includes("batido")) return "Milkshake";
+      if (normalized.includes("frappe")) return "Frappé";
+      if (normalized.includes("paleta")) return "Paletas";
+      return "";
+    }
+
+    function getGroupedProductFlavor(name, family) {
+      let flavor = String(name || "")
+        .replace(/\s*\[\+\s*[^\]]+\]\s*$/i, "")
+        .replace(/\s*\(\d+\s*oz\)\s*$/i, "")
+        .trim();
+
+      const prefixByFamily = {
+        Smoothie: /^smoothies?\b/i,
+        Milkshake: /^(?:milkshakes?|batidos?)\b/i,
+        "Frappé": /^frapp[eé]s?\b/i,
+        Paletas: /^paletas?\b/i,
+      };
+      const suffixByFamily = {
+        Smoothie: /\bsmoothies?$/i,
+        Milkshake: /\b(?:milkshakes?|batidos?)$/i,
+        "Frappé": /\bfrapp[eé]s?$/i,
+        Paletas: /\bpaletas?$/i,
+      };
+
+      flavor = flavor.replace(prefixByFamily[family], "").trim();
+      if (!flavor) {
+        flavor = String(name || "")
+          .replace(/\s*\[\+\s*[^\]]+\]\s*$/i, "")
+          .replace(/\s*\(\d+\s*oz\)\s*$/i, "")
+          .replace(suffixByFamily[family], "")
+          .trim();
+      }
+
+      return flavor.replace(/^(?:[-:–]\s*)+|(?:\s*[-:–])$/g, "").trim() || "Sin sabor especificado";
+    }
+
+    function groupSoldProducts(entries) {
+      const products = new Map();
+
+      for (const [rawName, rawQty] of entries) {
+        const name = String(rawName || "Producto")
+          .replace(/ - \d+\s*x\s*/gi, " - ")
+          .replace(/^\d+\s*x\s*/gi, "")
+          .trim();
+        const qty = Number(rawQty || 0);
+        const family = getGroupedProductFamily(name);
+
+        if (!family) {
+          const key = `product:${name}`;
+          if (!products.has(key)) products.set(key, { name, qty: 0, grouped: false });
+          products.get(key).qty += qty;
+          continue;
+        }
+
+        const familyKey = `family:${family}`;
+        if (!products.has(familyKey)) {
+          products.set(familyKey, {
+            name: family,
+            qty: 0,
+            grouped: true,
+            flavors: new Map(),
+          });
+        }
+
+        const product = products.get(familyKey);
+        const flavorName = getGroupedProductFlavor(name, family);
+        const flavorKey = normalizeProductKey(flavorName);
+        if (!product.flavors.has(flavorKey)) {
+          product.flavors.set(flavorKey, { name: flavorName, qty: 0 });
+        }
+        product.qty += qty;
+        product.flavors.get(flavorKey).qty += qty;
+      }
+
+      return Array.from(products.values())
+        .map((product) => ({
+          ...product,
+          flavors: product.grouped
+            ? Array.from(product.flavors.values()).sort((a, b) => b.qty - a.qty)
+            : [],
+        }))
+        .sort((a, b) => b.qty - a.qty);
+    }
+
+    function renderGroupedProductRow(product, monthly = false) {
+      const qtyHtml = `<span class="qty">${product.qty}</span>`;
+      if (!product.grouped) {
+        return monthly
+          ? `<div class="top-product-item"><span>${escapeHtml(product.name)}</span>${qtyHtml}</div>`
+          : `<div class="chip"><span style="font-size:.95rem">${escapeHtml(product.name)}</span>${qtyHtml}</div>`;
+      }
+
+      const flavorRows = product.flavors
+        .map((flavor) => `
+          <div class="product-flavor-row">
+            <span>${escapeHtml(flavor.name)}</span>
+            <span class="qty">${flavor.qty}</span>
+          </div>
+        `)
+        .join("");
+
+      return `
+        <div class="product-group">
+          <button type="button" class="${monthly ? "top-product-item" : "chip"} product-group-toggle" aria-expanded="false">
+            <span>${escapeHtml(product.name)} <span class="product-expand-label">Ver sabores</span></span>
+            ${qtyHtml}
+          </button>
+          <div class="product-flavors" hidden>${flavorRows}</div>
+        </div>
+      `;
+    }
+
+    document.addEventListener("click", (event) => {
+      const toggle = event.target.closest(".product-group-toggle");
+      if (!toggle) return;
+      const group = toggle.closest(".product-group");
+      const flavors = group?.querySelector(".product-flavors");
+      if (!flavors) return;
+
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", String(!expanded));
+      flavors.hidden = expanded;
+      const label = toggle.querySelector(".product-expand-label");
+      if (label) label.textContent = expanded ? "Ver sabores" : "Ocultar sabores";
+    });
+
     function parsePagoDetalle(s) {
       if (!s || typeof s !== "string") return { ef: 0, mp: 0 };
       const efMatch = s.match(/EF\s*\$?\s*([\d.,]+)/i);
@@ -1742,27 +1893,8 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
         return;
       }
 
-      const merged = {};
-      for (const [rawName, rawQty] of Object.entries(itemsMap)) {
-        const cleanName = String(rawName || '')
-          .replace(/ - \d+\s*x\s*/gi, ' - ')
-          .replace(/^\d+\s*x\s*/gi, '')
-          .trim();
-        merged[cleanName] = (merged[cleanName] || 0) + Number(rawQty || 0);
-      }
-
-      const entries = Object.entries(merged)
-        .sort((a, b) => Number(b[1] || 0) - Number(a[1] || 0))
-        .slice(0, limit);
-
-      for (const [name, qty] of entries) {
-        const chip = document.createElement("div");
-        chip.className = "chip";
-        chip.innerHTML = `<span style="font-size:.95rem">${escapeHtml(
-          name
-        )}</span><span class="qty">${qty}</span>`;
-        topItemsRow.appendChild(chip);
-      }
+      const products = groupSoldProducts(Object.entries(itemsMap)).slice(0, limit);
+      topItemsRow.innerHTML = products.map((product) => renderGroupedProductRow(product)).join("");
     }
 
     function getPaymentBadgeHtml(order) {
@@ -2208,10 +2340,8 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
         paidByMethod.debito += asNumber(statPayments.debito);
       }
 
-      const topProducts = Object.entries(itemsCount)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10)
-        .map(([name, qty]) => ({ name, qty }));
+      const topProducts = groupSoldProducts(Object.entries(itemsCount))
+        .slice(0, 10);
 
       const daysWithData = dailyStats.length;
       const avgRevenue = daysWithData > 0 ? Math.round(totalRevenue / daysWithData) : 0;
@@ -2679,9 +2809,9 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
 
         const topProductsList = document.getElementById("topProductsList");
         if (data.topProducts && data.topProducts.length > 0) {
-          topProductsList.innerHTML = data.topProducts.map(p => 
-            `<div class="top-product-item"><span>${escapeHtml(p.name)}</span><span class="qty">${p.qty}</span></div>`
-          ).join("");
+          topProductsList.innerHTML = data.topProducts
+            .map((product) => renderGroupedProductRow(product, true))
+            .join("");
         } else {
           topProductsList.innerHTML = '<span class="subtitle">Sin datos</span>';
         }

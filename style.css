@@ -86,6 +86,14 @@ header h1 {
   flex-shrink: 0;
 }
 
+.day-search {
+  width: 145px;
+  padding: .38rem .5rem;
+  flex-shrink: 0;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
 /* =================== FORM / BOTONES =================== */
 
 input,
@@ -383,6 +391,56 @@ details[open] summary .chev {
   border: 1px solid var(--pixel-border);
   font-weight: 600;
   font-size: .78rem;
+}
+
+.product-group {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+}
+
+.top-items-row > .product-group {
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+
+.product-group-toggle {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.product-expand-label {
+  color: var(--pixel-text-soft);
+  font-size: .7rem;
+  margin-left: .25rem;
+}
+
+.product-flavors {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  padding: .15rem .4rem .25rem .65rem;
+  color: var(--pixel-text-soft);
+  font-size: .75rem;
+}
+
+.product-flavors[hidden] {
+  display: none;
+}
+
+.product-flavor-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+}
+
+.product-flavor-row .qty {
+  color: var(--pixel-accent);
+  font-weight: 600;
 }
 
 /* =================== ERRORES =================== */
@@ -1045,8 +1103,17 @@ details[open] summary .chev {
 }
 
 @media (max-width: 600px) {
+  .controls {
+    flex-wrap: wrap;
+  }
+
   .day-label {
     font-size: .95rem;
+  }
+
+  .day-search {
+    order: 3;
+    width: 100%;
   }
 
   .small-widgets {
@@ -1294,6 +1361,10 @@ a.icon-btn {
 .top-product-item .qty {
   font-weight: 600;
   color: var(--pixel-accent);
+}
+
+.top-products-list .product-group {
+  width: 100%;
 }
 
 .month-payments {
