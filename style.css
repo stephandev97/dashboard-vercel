@@ -454,6 +454,27 @@ details[open] summary .chev {
 
 /* =================== LISTADO DE PEDIDOS =================== */
 
+.orders-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.orders-sort-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: var(--pixel-text-soft);
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+.orders-sort-label select {
+  padding: .3rem .45rem;
+  font-size: .8rem;
+}
+
 .orders-list-container {
   margin-top: .4rem;
   max-height: 460px;
@@ -1138,6 +1159,11 @@ details[open] summary .chev {
   .orders-list-container {
     max-width: 100%;
     width: 100%;
+  }
+
+  .orders-heading {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 

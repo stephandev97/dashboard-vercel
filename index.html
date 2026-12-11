@@ -649,7 +649,16 @@
         </div>
       </div>
       <div class="card">
-        <h3 style="margin: 0.2rem 0">Listado de Pedidos</h3>
+        <div class="orders-heading">
+          <h3 style="margin: 0.2rem 0">Listado de Pedidos</h3>
+          <label class="orders-sort-label" for="ordersSort">
+            Ordenar
+            <select id="ordersSort" aria-label="Orden del listado de pedidos">
+              <option value="desc">Más recientes</option>
+              <option value="asc">Más antiguos</option>
+            </select>
+          </label>
+        </div>
         <div id="ordersListContainer" class="orders-list-container"></div>
         <nav id="ordersPagination" class="orders-pagination" aria-label="Paginación de pedidos" hidden></nav>
       </div>
@@ -683,6 +692,7 @@
       "ordersListContainer"
     );
     const ordersPagination = document.getElementById("ordersPagination");
+    const ordersSort = document.getElementById("ordersSort");
     const transferModalOverlay = document.getElementById("transferModalOverlay");
     const transferModalClose = document.getElementById("transferModalClose");
     const mTransferDelivery = document.getElementById("mTransferDelivery");
@@ -2079,7 +2089,15 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
 
     let lastOrdersDetail = [];
     let currentOrdersPage = 1;
+    let currentOrdersSort = "desc";
     const ORDERS_PER_PAGE = 10;
+
+    if (ordersSort) {
+      ordersSort.addEventListener("change", () => {
+        currentOrdersSort = ordersSort.value === "asc" ? "asc" : "desc";
+        loadData(1);
+      });
+    }
 
     function renderOrdersPagination({ page = 1, totalPages = 1, totalItems = 0 } = {}) {
       if (!ordersPagination) return;
@@ -2206,7 +2224,7 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
     }
 
 
-    async function fetchDailyFromPB(dateKey, ordersPage = 1) {
+    async function fetchDailyFromPB(dateKey, ordersPage = 1, ordersSort = "desc") {
       let dailyRecord = null;
       try {
         const filter = encodeURIComponent(`day="${dateKey}"`);
@@ -2237,7 +2255,8 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
       let orderPaginationInfo = { page: ordersPage, totalPages: 1, totalItems: 0 };
       try {
         const filter = encodeURIComponent(`businessDate="${dateKey}"`);
-        const res = await fetch(`${PB_URL}/api/collections/orders/records?filter=${filter}&sort=-created&perPage=${ORDERS_PER_PAGE}&page=${ordersPage}`);
+        const sort = ordersSort === "asc" ? "created" : "-created";
+        const res = await fetch(`${PB_URL}/api/collections/orders/records?filter=${filter}&sort=${sort}&perPage=${ORDERS_PER_PAGE}&page=${ordersPage}`);
         if (res.ok) {
           const json = await res.json();
           orders_detail = json.items || [];
@@ -2610,7 +2629,7 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
       try {
         let data = null;
       try {
-        const url = (API_BASE ? API_BASE : "") + "/api/daily?day=" + encodeURIComponent(day) + "&ordersPage=" + currentOrdersPage;
+        const url = (API_BASE ? API_BASE : "") + "/api/daily?day=" + encodeURIComponent(day) + "&ordersPage=" + currentOrdersPage + "&ordersSort=" + currentOrdersSort;
         const res = await fetch(url);
         if (res.ok) {
           data = await res.json();
@@ -2621,7 +2640,7 @@ if (cashBtn) cashBtn.addEventListener("click", openCash);
 
       if (!data) {
         try {
-          data = await fetchDailyFromPB(day, currentOrdersPage);
+          data = await fetchDailyFromPB(day, currentOrdersPage, currentOrdersSort);
         } catch (pbErr) {
           console.error("Error al consultar PocketBase:", pbErr);
         }

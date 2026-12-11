@@ -8,6 +8,7 @@ export async function onRequestGet({ request, env }) {
       url.searchParams.get("day") || new Date().toISOString().slice(0, 10);
     const requestedPage = Number.parseInt(url.searchParams.get("ordersPage") || "1", 10);
     const ordersPage = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const ordersSort = url.searchParams.get("ordersSort") === "asc" ? "created" : "-created";
     const ordersPerPage = 10;
 
     const pb = new PocketBase(env.PB_URL);
@@ -40,7 +41,7 @@ export async function onRequestGet({ request, env }) {
       const filter = `businessDate = "${dateKey}"`;
       const ordersResult = await pb
         .collection("orders")
-        .getList(ordersPage, ordersPerPage, { filter, sort: "-created" });
+        .getList(ordersPage, ordersPerPage, { filter, sort: ordersSort });
       orders_detail = ordersResult.items;
       ordersPagination = {
         page: ordersResult.page,
